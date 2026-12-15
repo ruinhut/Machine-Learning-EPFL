@@ -212,8 +212,10 @@ This project investigates real-time auditory driving cues intended to help playe
 
 We evaluated this risk using both logged system telemetry and offline error analyses: in our baseline speech session, the scheduler had to suppress 787 duplicate and 371 busy-player candidates across 1,622 decisions, 24/76 directional cues overlapped an already-held key, offline lookahead missed 47--66 of 103 scorable turns while generating 39\%--74\% straight false positives, and blinded play produced wall crashes. To mitigate these risks in the current prototype, we enforce a read-only human-in-the-loop bridge (preserving full player agency and instant mute/stop), suppress cues whenever visual and geometric branches disagree, cap cue rates via cooldown and busy gating, and refrain from deploying high-false-positive lookahead models. Key barriers prevented full mitigation within the course timeline: we did not conduct an ethically approved, counterbalanced user study with visually impaired participants, nor implement personalized mono/frequency profiles or formal misleading-cue metrics; additionally, raw gameplay logs and local paths require anonymization prior to public release.
 
-\section*{Acknowledgment}
-We thank the EPFL CS-433 Machine Learning teaching team for course guidance and project infrastructure, the developers of mGBA~\cite{mgba_emulator}, PyTorch~\cite{paszke2019pytorch}, NumPy~\cite{harris2020numpy}, and scikit-learn~\cite{pedregosa2011scikit}, and team members who contributed to the road-geometry controller, audio interface, and post-training explorations. \textit{Mario Kart: Super Circuit} is a trademark of Nintendo / Intelligent Systems and is used strictly for academic research without redistributing game ROMs.
+\section*{Acknowledgment and Author Contributions}
+\textbf{Author contributions.} Boheng Shang designed the modular system architecture, trained the visual BC controller, and led final joint integration and debugging. Boyi Cui trained the external camera-based vision capture model (acquiring screen images outside mGBA), designed the geometric Road-PD controller, and conducted joint integration testing. Handong Ding sourced and configured the mGBA emulator and game environment and implemented the spoken/audio output module.
+
+\textbf{Acknowledgment.} We thank the EPFL CS-433 Machine Learning teaching team for course guidance and project infrastructure, and the developers of mGBA~\cite{mgba_emulator}, PyTorch~\cite{paszke2019pytorch}, NumPy~\cite{harris2020numpy}, and scikit-learn~\cite{pedregosa2011scikit}. \textit{Mario Kart: Super Circuit} is a trademark of Nintendo / Intelligent Systems and is used strictly for academic research without redistributing game ROMs.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
@@ -267,8 +269,8 @@ We thank the EPFL CS-433 Machine Learning teaching team for course guidance and 
 \section{AI Tool Usage Disclosure}
 In accordance with EPFL CS-433 and ICLR transparency guidelines, we disclose how large language models (LLMs) and AI coding assistants were used during this project:
 \begin{itemize}
-  \item \textbf{Research discussion and debugging:} LLMs assisted in brainstorming modular architectures (hybrid PD/BC arbitration, recovery state-machine hysteresis, lookahead framing) and debugging Python/mGBA socket bridges, PyTorch training loops, and logging scripts.
-  \item \textbf{Verification, plotting, and manuscript editing:} AI assistants helped author standalone verification and 6-fold CV / 5-seed ablation scripts, generate matplotlib vector figures, and refine English prose and \LaTeX{} layout.
+  \item \textbf{Code completion with human design and review:} All file specifications, modular architectural logic, and implementation logic were defined by the human authors. AI coding assistants were used solely for code completion, and every AI-completed segment was manually reviewed by the authors to minimize defects.
+  \item \textbf{Verification, plotting, and manuscript editing:} AI assistants helped complete verification scripts, generate matplotlib vector figures, and refine English prose and \LaTeX{} typesetting.
   \item \textbf{Human verification and responsibility:} All experiments were executed locally on real project datasets, checkpoints, and logs; every reported count, hash, metric, citation, and limitation was verified directly against raw JSON/JSONL artifacts and source code by the authors, who take full responsibility for this submission.
 \end{itemize}
 
