@@ -47,12 +47,12 @@ imitation learning, behavior cloning, road-following PD control, recovery detect
 Fast-paced arcade racing games pose severe accessibility barriers for visually impaired players because steering relies on continuous visual feedback~\cite{yuan2011game}. Our goal is a non-invasive driving copilot for \textit{Mario Kart: Super Circuit} (USA, Peach Circuit, mGBA~\cite{mgba_emulator}) that converts visual perception into sparse audio cues while leaving full button control with the player. We validate perception and control first in closed-loop driving and then project decisions to real-time speech and stereo tones, keeping four propositions distinct: offline imitation, three-lap completion, cue--key overlap, and proven accessibility gain.
 
 \textbf{Full-chain uniqueness.}
-Neither learned vision nor road geometry alone covers every regime (Fig.~\ref{fig:pipeline}). Single-frame visual behavior cloning (BC)~\cite{pomerleau1989alvinn} learns track context and recovery from pixels, yet over-steers on straights under class weighting and suffers covariate shift~\cite{ross2011dagger}. Conversely, RGB road-edge proportional--derivative (PD) control~\cite{astrom2008feedback} tracks lanes smoothly but loses its error signal when off-road or wall-stuck. Coupling Road-PD for nominal control with visual BC and bounded recovery switching targets both sharper normal driving and singular-state robustness. Decoupling sensing, control, and audio also allows swapping audio encodings without retraining; a standalone camera-capture module already acquires screen frames for future live integration once domain shift is benchmarked.
+Neither vision nor road geometry alone covers every regime (Fig.~\ref{fig:pipeline}). Single-frame visual behavior cloning (BC)~\cite{pomerleau1989alvinn} learns track context and off-road recovery from pixels, yet over-steers on straights under class weighting and suffers covariate shift~\cite{ross2011dagger}. Conversely, RGB road-edge proportional--derivative (PD) control~\cite{astrom2008feedback} tracks lanes smoothly but loses its signal when off-road or wall-stuck. Our three-layer chain pairs a shared RGB input (yellow) with a recovery state head (blue) reading frozen features to gate Road-PD-dominant nominal control vs.\ bounded Visual BC recovery, yielding sharper tracking and singular-state robustness. Selected decisions run at $\approx 13$\,Hz in autonomous control and are rate-limited over a read-only bridge to human audio cues (green), enabling audio swaps without retraining; a standalone camera-capture module already grabs frames for future integration.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.77\textwidth]{figures/fig1_pipeline.pdf}
-  \caption{Decoupled full-chain architecture. A shared $240\times 160$ RGB frame drives visual BC, RGB road-edge PD, and a recovery head reusing frozen features $h_t$. Autonomous mode writes keys via numerical fusion, bounded recovery override, and a steering limiter (terrain telemetry ablated on/off); human mode uses a read-only bridge (no terrain telemetry) and rate-limited audio scheduler. Dashed box: standalone camera-capture module awaiting live integration.}
+  \includegraphics[width=0.70\textwidth]{figures/fig1_pipeline.pdf}
+  \caption{Three-layer decoupled full-chain architecture. \textbf{Layer~1 (yellow):} $240\times 160$ RGB \texttt{mGBA} frame (dashed: standalone camera-capture module) feeds visual perception and frozen CNN features to the state head. \textbf{Layer~2 (blue):} recovery state head gates \texttt{RECOVER} (Visual BC override) vs.\ \texttt{NORMAL} (Road-PD-dominant control). \textbf{Layer~3 (green):} selected outputs drive $\approx 13$\,Hz autonomous key-write control (0.3\,s limiter; terrain ablated) and rate-limited read-only human audio ($\le 1$\,Hz speech or $\le 3$\,Hz tones; no terrain).}
   \label{fig:pipeline}
 \end{figure*}
 
@@ -85,7 +85,7 @@ Our recorder captures the native $240\times 160$ RGB screen (Fig.~\ref{fig:game_
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.68\columnwidth]{figures/Screenshot.png}
+  \includegraphics[width=0.65\columnwidth]{figures/Screenshot.png}
   \caption{Native Peach Circuit 50cc GP start frame showing the road, green grass borders for Road-PD scanlines, opponent karts, HUD, and bottom-right minimap.}
   \label{fig:game_frame}
 \end{figure}
@@ -139,10 +139,10 @@ resetting derivatives on large frame gaps or road re-acquisition. When road perc
 
 \subsection{Recovery State Head and Decoupled Audio Scheduling}
 \textbf{Weakly supervised recovery head.}
-To detect singular off-road or wall-stuck states without duplicating the CNN, a two-hidden-layer MLP (1.62M trainable parameters; +0.21\,ms GPU) classifies concatenated \emph{frozen} BC features $[h_t, h_{t-1}]$ via class-weighted cross-entropy and validation-AP early stopping. Online switching uses a conservative hysteresis state machine: sustained high probability hands steering to visual BC, exiting naturally once probability drops or \emph{force-exiting at a 1.0\,s timeout cap} followed by a short cooldown (exact timers in Appendix Table~\ref{tab:hyperparams}).
+To detect singular off-road or wall-stuck states without duplicating the CNN, a two-hidden-layer MLP (1.62M trainable parameters; +0.21\,ms GPU) classifies concatenated \emph{frozen} BC features $[h_t, h_{t-1}]$ via class-weighted cross-entropy and validation-AP early stopping. Acting as the regime selector in Fig.~\ref{fig:pipeline}, a conservative hysteresis state machine routes sustained high probability to Visual BC override (\texttt{RECOVER}) instead of Road-PD-dominant control (\texttt{NORMAL}), exiting naturally once probability drops or \emph{force-exiting at a 1.0\,s timeout cap} followed by cooldown (Appendix Table~\ref{tab:hyperparams}).
 
 \textbf{Why we omitted lookahead and decoupled audio scheduling.}
-To test offsetting human audio latency, we evaluated unconditional residual \textit{future-frame prediction} (L1 + gradient loss~\cite{mathieu2016deep}, Appendix~\ref{app:secondary}) and \textit{direct future-action prediction} ($k=63$). Frame prediction lowered pixel MAE over copying yet blurred road borders under trajectory uncertainty; direct action lookahead suffered high straight-segment false positives (Fig.~\ref{fig:bc_diag}c) and wall crashes. Live human guidance therefore omits lookahead: over a \emph{read-only} bridge (no terrain telemetry), rule-based BC/PD consensus suppresses conflicts, applies recovery override, and drives a rate-limited scheduler outputting English speech ($\le 1$\,Hz) or stereo tones ($\le 3$\,Hz; Appendix Table~\ref{tab:hyperparams}).
+To test offsetting human audio latency, we evaluated unconditional residual \textit{future-frame prediction} (L1 + gradient loss~\cite{mathieu2016deep}, Appendix~\ref{app:secondary}) and \textit{direct future-action prediction} ($k=63$). Frame prediction lowered pixel MAE over copying yet blurred road borders; action lookahead suffered high straight false positives (Fig.~\ref{fig:bc_diag}c) and wall crashes. Live human guidance therefore omits lookahead and rate-limits upstream $\approx 13$\,Hz decisions over a \emph{read-only} bridge (no terrain, player keeps keys): BC/PD consensus suppresses conflicts, recovery override applies when active, and scheduling outputs speech ($\le 1$\,Hz) or stereo tones ($\le 3$\,Hz; Appendix Table~\ref{tab:hyperparams}).
 
 \section{Offline Evaluation, Ablations, and Diagnostics}
 \label{sec:offline}
@@ -169,7 +169,7 @@ To test offsetting human audio latency, we evaluated unconditional residual \tex
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.77\textwidth]{figures/fig3_recovery_diagnostics.pdf}
+  \includegraphics[width=0.75\textwidth]{figures/fig3_recovery_diagnostics.pdf}
   \caption{Recovery detection and closed-loop dynamics. (a)~Precision, recall, and F1 versus threshold on Full and Clean Test (\texttt{run\_11--12}), contrasting offline max-F1 ($\tau=0.42$) with online entry ($\tau=0.80$). (b)~10\,s window from a prior 92.79\,s hybrid run showing low-speed recovery (natural exit) and a high-speed false positive safely bounded by the 1.0\,s timeout cap.}
   \label{fig:rec_diag}
 \end{figure*}
@@ -196,10 +196,10 @@ Table~\ref{tab:closedloop} compares all six autonomous configurations from the e
 \textit{(3) Why the timeout cap matters:} Fig.~\ref{fig:rec_diag} contrasts offline max-F1 ($\tau=0.42$) with online entry ($\tau=0.80$). Even at $\tau=0.80$, high-speed false positives occur; the 1.0\,s cap bounds them while engaging BC during true low-speed drops (6/7 exits in the 92.79\,s run were timeouts, not ``7 successful recoveries''). Under stochastic AI collisions, single-run lap times are descriptive rather than a strict speed ranking.
 
 \subsection{Human-in-the-Loop Audio Telemetry}
-Across four read-only sessions (Appendix Table~\ref{tab:audio_sessions}), the scheduler compressed $\approx 13$\,Hz vision into sparse cues. In the English-speech baseline, duplicate, busy, and cooldown gating turned 1,622 decisions into 121 utterances (median gap $\approx 1.0$\,s), achieving \textbf{89.47\%} one-second directional overlap (\textbf{84.62\%} excluding already-held keys); comparable overlap held across blinded speech and turns-only stereo tones (1.79 cues/s). Crucially, overlap measures alignment rather than accessibility gain: players anticipate turns, cues share 1\,s windows, and blinded play showed over-steering and wall contact.
+Across four read-only sessions (Appendix Table~\ref{tab:audio_sessions}), the scheduler compressed $\approx 13$\,Hz vision into sparse cues. In the English-speech baseline, duplicate, busy, and cooldown gating turned 1,622 decisions into 121 utterances (median gap $\approx 1.0$\,s), achieving \textbf{89.47\%} one-second directional overlap (\textbf{84.62\%} excluding held keys); blinded speech and turns-only stereo tones (1.79 cues/s) showed similar overlap. Overlap measures alignment rather than accessibility gain: players anticipate turns, cues share 1\,s windows, and blinded play showed over-steering and wall contact.
 
 \subsection{Limitations and Conclusion}
-Five limitations remain: (1)~single-track data, repeated \texttt{run\_11--12} inspection, and Time Trial shift; (2)~upstream overlap on \texttt{recovery\_07} (audited via Clean Test) and single-frame $[h_t]$ beating 2-step concatenation; (3)~single-run ($N=1$) GP trials under AI traffic (branched recovery trials remain next); (4)~unwired camera capture; and (5)~no blind user study yet. Overall, our decoupled prototype demonstrates real-time visual imitation, vision-only hybrid stability (9.0\% off-road), bounded recovery switching, and rate-limited audio cues.
+Five limitations remain: (1)~single-track data, repeated \texttt{run\_11--12} inspection, and Time Trial shift; (2)~upstream \texttt{recovery\_07} overlap (audited via Clean Test) and single-frame $[h_t]$ beating 2-step concatenation; (3)~single-run ($N=1$) GP trials under AI traffic (branched recovery next); (4)~unwired camera capture; and (5)~no blind user study yet. Overall, our decoupled prototype demonstrates real-time imitation, vision-only hybrid stability (9.0\% off-road), bounded recovery switching, and rate-limited audio cues.
 
 % =====================================================================
 % EXTRA PAGES (Excluded from the 4-page main body limit per course rules)
